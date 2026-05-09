@@ -1,0 +1,128 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Connection test document
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // User profiles
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false; 
+      allow create, update: if isOwner(userId) && 
+        incoming().uid == userId &&
+        incoming().email is string &&
+        incoming().createdAt is string;
+    }
+
+    // Echoes
+    function isValidEcho(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'status', 'createdAt', 'updatedAt', 'relationship', 'distilledCore']) &&
+             data.ownerId == request.auth.uid &&
+             data.name is string && data.name.size() <= 100 &&
+             data.relationship is string && data.relationship.size() <= 100 &&
+             data.distilledCore is string &&
+             data.status in ['distilling', 'ready'] &&
+             data.createdAt is string &&
+             data.updatedAt is string;
+    }
+
+    match /echoes/{echoId} {
+      allow get: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(echoId) && isValidEcho(incoming());
+      allow update: if isOwner(existing().ownerId) && isValidEcho(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relationship', 'distilledCore', 'status', 'updatedAt']);
+      allow delete: if isOwner(existing().ownerId);
+
+      // Sub-collections: Shards
+      match /shards/{shardId} {
+        function isValidShard(data) {
+          return data.keys().hasAll(['echoId', 'content', 'type', 'timestamp']) &&
+                 data.echoId == echoId &&
+                 data.content is string && data.content.size() <= 10000 &&
+                 data.type in ['chat_log', 'memory_note', 'vibe_description'] &&
+                 data.timestamp is string;
+        }
+
+        allow read: if isOwner(get(/databases/$(database)/documents/echoes/$(echoId)).data.ownerId);
+        allow create: if isOwner(get(/databases/$(database)/documents/echoes/$(echoId)).data.ownerId) && isValidShard(incoming()) && isValidId(shardId);
+        allow delete: if isOwner(get(/databases/$(database)/documents/echoes/$(echoId)).data.ownerId);
+      }
+
+      // Sub-collections: Interactions
+      match /interactions/{interactionId} {
+        function isValidInteraction(data) {
+          return data.keys().hasAll(['echoId', 'userId', 'message', 'role', 'timestamp']) &&
+                 data.echoId == echoId &&
+                 data.userId == request.auth.uid &&
+                 data.message is string && data.message.size() <= 5000 &&
+                 data.role in ['user', 'model'] &&
+                 data.timestamp is string;
+        }
+
+        allow read: if isOwner(get(/databases/$(database)/documents/echoes/$(echoId)).data.ownerId);
+        allow create: if isOwner(get(/databases/$(database)/documents/echoes/$(echoId)).data.ownerId) && isValidInteraction(incoming()) && isValidId(interactionId);
+      }
+    }
+
+    // Groups
+    function isValidGroup(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'participantEchoIds', 'createdAt', 'updatedAt']) &&
+             data.ownerId == request.auth.uid &&
+             data.name is string && data.name.size() <= 100 &&
+             data.participantEchoIds is list && data.participantEchoIds.size() >= 1 &&
+             data.createdAt is string &&
+             data.updatedAt is string;
+    }
+
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(groupId) && isValidGroup(incoming());
+      allow update: if isOwner(existing().ownerId) && isValidGroup(incoming()) && 
+                    incoming().diff(existing()).affectedKeys().hasOnly(['name', 'participantEchoIds', 'updatedAt']);
+      allow delete: if isOwner(existing().ownerId);
+
+      match /messages/{messageId} {
+        function isValidGroupMessage(data) {
+          return data.keys().hasAll(['groupId', 'content', 'authorId', 'authorName', 'authorType', 'timestamp']) &&
+                 data.groupId == groupId &&
+                 data.content is string && data.content.size() <= 5000 &&
+                 data.authorType in ['user', 'echo'] &&
+                 data.timestamp is string;
+        }
+
+        allow read: if isOwner(get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId);
+        allow create: if isOwner(get(/databases/$(database)/documents/groups/$(groupId)).data.ownerId) && isValidGroupMessage(incoming()) && isValidId(messageId);
+      }
+    }
+  }
+}

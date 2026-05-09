@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "Echo": {
+      "title": "Echo",
+      "description": "A distilled AI personality based on memories",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "relationship": { "type": "string" },
+        "distilledCore": { "type": "string", "description": "The AI's personality definition and system prompt" },
+        "status": { "type": "string", "enum": ["distilling", "ready"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "status"]
+    },
+    "Shard": {
+      "title": "Shard",
+      "description": "A single memory or chat log used to distill an Echo",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "echoId": { "type": "string" },
+        "content": { "type": "string" },
+        "type": { "type": "string", "enum": ["chat_log", "memory_note", "vibe_description"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "echoId", "content", "type"]
+    },
+    "Interaction": {
+      "title": "Interaction",
+      "description": "Chat message history between a user and an Echo",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "echoId": { "type": "string" },
+        "userId": { "type": "string" },
+        "message": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "echoId", "message", "role"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "A group chat containing multiple Echo participants",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "participantEchoIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "participantEchoIds"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "A message within a group chat",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "groupId": { "type": "string" },
+        "content": { "type": "string" },
+        "authorId": { "type": "string", "description": "User UID or Echo ID" },
+        "authorName": { "type": "string" },
+        "authorType": { "type": "string", "enum": ["user", "echo"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "content", "authorId", "authorType"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "Profiles of registered users" },
+    "/echoes/{echoId}": { "schema": "Echo", "description": "The distilled AI personalities" },
+    "/echoes/{echoId}/shards/{shardId}": { "schema": "Shard", "description": "Supporting memories for an Echo" },
+    "/echoes/{echoId}/interactions/{interactionId}": { "schema": "Interaction", "description": "Interactions specific to an Echo" },
+    "/groups/{groupId}": { "schema": "Group", "description": "Group chat rooms" },
+    "/groups/{groupId}/messages/{messageId}": { "schema": "GroupMessage", "description": "Messages within a group chat" }
+  }
+}
